@@ -1,0 +1,30 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><meta name="referrer" content="strict-origin-when-cross-origin"></head>
+<body>
+<div id="yt"></div>
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+  let player, ready = false, pending = null
+  const run = (m) => {
+    if (m.cmd === 'load') { player.setVolume(m.volume); player.loadVideoById(m.id, m.start || 0) }
+    if (m.cmd === 'stop') player.stopVideo()
+    if (m.cmd === 'volume') player.setVolume(m.volume)
+  }
+  function onYouTubeIframeAPIReady() {
+    player = new YT.Player('yt', {
+      width: 200, height: 200, playerVars: { autoplay: 1, controls: 0 },
+      events: {
+        onReady: () => { ready = true; if (pending) run(pending) },
+        onError: (e) => parent.postMessage({ ytError: e.data }, '*'),
+      },
+    })
+  }
+  addEventListener('message', (e) => {
+    if (e.source !== parent) return
+    if (ready) run(e.data)
+    else if (e.data.cmd === 'load') pending = e.data
+  })
+</script>
+</body>
+</html>
