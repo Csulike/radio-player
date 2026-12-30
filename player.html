@@ -3,6 +3,10 @@
 <head><meta charset="utf-8"><meta name="referrer" content="strict-origin-when-cross-origin"></head>
 <body>
 <div id="yt"></div>
+<script>
+  parent.postMessage({ yt: 'boot' }, '*')
+  addEventListener('error', (e) => parent.postMessage({ yt: 'error', info: e.message || (e.target && e.target.src) }, '*'), true)
+</script>
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
   let player, ready = false, pending = null, base = 0, active = false
