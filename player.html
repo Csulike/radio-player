@@ -5,42 +5,42 @@
 <div id="yt"></div>
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
-  let player, ready = false, pending = null, retry
-  const tell = (data) => parent.postMessage(data, '*')
-  // ha nem indul el magától, némítva indítjuk, és lejátszás közben visszaadjuk a hangot
-  function watch() {
-    clearTimeout(retry)
-    retry = setTimeout(() => {
-      if (player.getPlayerState() === 1) return
-      player.mute()
-      player.playVideo()
-      retry = setTimeout(() => { if (player.getPlayerState() !== 1) tell({ yt: 'blocked' }) }, 4000)
-    }, 3000)
-  }
+  let player, ready = false, pending = null, base = 0, active = false
+  const say = (msg) => parent.postMessage(msg, '*')
+  const expected = () => (performance.now() - base) / 1000
   const run = (m) => {
-    if (m.cmd === 'load') { player.setVolume(m.volume); player.unMute(); player.loadVideoById(m.id, m.start || 0); watch() }
-    if (m.cmd === 'stop') { clearTimeout(retry); player.stopVideo() }
+    if (m.cmd === 'load') { active = true; player.setVolume(m.volume); player.loadVideoById(m.id, expected()) }
+    if (m.cmd === 'stop') { active = false; player.stopVideo() }
     if (m.cmd === 'volume') player.setVolume(m.volume)
   }
   function onYouTubeIframeAPIReady() {
     player = new YT.Player('yt', {
       width: 200, height: 200, playerVars: { autoplay: 1, controls: 0 },
       events: {
-        onReady: () => { ready = true; tell({ yt: 'ready' }); if (pending) run(pending) },
+        onReady: () => { ready = true; say({ yt: 'ready' }); if (pending) { run(pending.load); player.setVolume(pending.volume) } },
         onStateChange: (e) => {
-          if (e.data !== 1) return
-          player.unMute()
-          tell({ yt: 'playing' })
+          if (e.data === YT.PlayerState.PLAYING) say({ yt: 'playing' })
+          if (e.data === YT.PlayerState.ENDED) active = false
         },
-        onError: (e) => tell({ ytError: e.data }),
+        onAutoplayBlocked: () => say({ yt: 'blocked' }),
+        onError: (e) => say({ ytError: e.data }),
       },
     })
   }
   addEventListener('message', (e) => {
     if (e.source !== parent) return
-    if (ready) run(e.data)
-    else if (e.data.cmd === 'load') pending = e.data
+    const m = e.data
+    if (m.cmd === 'load') base = performance.now() - (m.start || 0) * 1000
+    if (ready) return run(m)
+    if (m.cmd === 'load') pending = { load: m, volume: m.volume }
+    if (m.cmd === 'volume' && pending) pending.volume = m.volume
   })
+  // szinkron: 1,5 másodpercnél nagyobb csúszásnál odaugrik
+  setInterval(() => {
+    if (!ready || !active || player.getPlayerState() !== YT.PlayerState.PLAYING) return
+    const t = expected(), length = player.getDuration()
+    if (length && t < length && Math.abs(player.getCurrentTime() - t) > 1.5) player.seekTo(t, true)
+  }, 3000)
 </script>
 </body>
 </html>
