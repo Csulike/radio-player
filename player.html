@@ -5,18 +5,34 @@
 <div id="yt"></div>
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
-  let player, ready = false, pending = null
+  let player, ready = false, pending = null, retry
+  const tell = (data) => parent.postMessage(data, '*')
+  // ha nem indul el magától, némítva indítjuk, és lejátszás közben visszaadjuk a hangot
+  function watch() {
+    clearTimeout(retry)
+    retry = setTimeout(() => {
+      if (player.getPlayerState() === 1) return
+      player.mute()
+      player.playVideo()
+      retry = setTimeout(() => { if (player.getPlayerState() !== 1) tell({ yt: 'blocked' }) }, 4000)
+    }, 3000)
+  }
   const run = (m) => {
-    if (m.cmd === 'load') { player.setVolume(m.volume); player.loadVideoById(m.id, m.start || 0) }
-    if (m.cmd === 'stop') player.stopVideo()
+    if (m.cmd === 'load') { player.setVolume(m.volume); player.unMute(); player.loadVideoById(m.id, m.start || 0); watch() }
+    if (m.cmd === 'stop') { clearTimeout(retry); player.stopVideo() }
     if (m.cmd === 'volume') player.setVolume(m.volume)
   }
   function onYouTubeIframeAPIReady() {
     player = new YT.Player('yt', {
       width: 200, height: 200, playerVars: { autoplay: 1, controls: 0 },
       events: {
-        onReady: () => { ready = true; if (pending) run(pending) },
-        onError: (e) => parent.postMessage({ ytError: e.data }, '*'),
+        onReady: () => { ready = true; tell({ yt: 'ready' }); if (pending) run(pending) },
+        onStateChange: (e) => {
+          if (e.data !== 1) return
+          player.unMute()
+          tell({ yt: 'playing' })
+        },
+        onError: (e) => tell({ ytError: e.data }),
       },
     })
   }
